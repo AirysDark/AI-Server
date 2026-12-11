@@ -206,6 +206,34 @@ class AIHandler(SimpleHTTPRequestHandler):
             parsed = urlparse(self.path)
             path = parsed.path
             content_type = self.headers.get("Content-Type", "")
+            if path == "/api/pupii/chat":
+                # Dedicated no-login endpoint for the Pupii Android client.
+                # Keep normal web/API routes authenticated and map app traffic only
+                # to the explicitly configured AI profile, never an arbitrary user.
+                uid = clean_id(os.environ.get("PUPII_APP_USER_ID", ""))
+                ai_id = clean_id(os.environ.get("PUPII_APP_AI_ID", ""))
+                if not uid or not ai_id:
+                    return self.send_json({
+                        "ok": False,
+                        "error": "Pupii app chat is not configured on this server. Set PUPII_APP_USER_ID and PUPII_APP_AI_ID in the private WSGI configuration."
+                    }, status=503)
+                registry = get_ai_registry().get("accounts", {}).get(uid, {})
+                if ai_id not in {item.get("ai_id") for item in registry.get("ais", [])}:
+                    return self.send_json({"ok": False, "error": "Configured Pupii app AI profile was not found."}, status=503)
+                length = int(self.headers.get("Content-Length", 0))
+                if length <= 0 or length > 256 * 1024:
+                    return self.send_json({"ok": False, "error": "Invalid or oversized chat request."}, status=413)
+                data = json.loads(self.rfile.read(length).decode("utf-8"))
+                message = str(data.get("message", "")).strip()
+                if not message:
+                    return self.send_json({"ok": False, "error": "Message cannot be empty."}, status=400)
+                if len(message) > 20000:
+                    return self.send_json({"ok": False, "error": "Message is too long."}, status=413)
+                conversation_id, _profile = ensure_archived_conversation(
+                    uid, ai_id, data.get("conversation_id", "")
+                )
+                result = _chat_result(uid, ai_id, conversation_id, message)
+                return self.send_json({"ok": True, **result}, uid, 200, ai_id)
             if path == "/chat":
                 uid, ai_id = active_ai(self)
                 if not uid:
