@@ -114,7 +114,7 @@ def _system_prompt(settings, knowledge):
     p = _persona_settings(settings)
     traits = "\n".join(f"- {x}" for x in p["traits"]) or "Not specified."; rules = "\n".join(f"- {x}" for x in p["rules"]) or "Not specified."
     description = p["description"] or "Use the identity and behavior configured for this AI."; personality = p["personality"] or "Natural, helpful, and conversational."; instructions = p["instructions"] or "Follow the configured personality and answer the user directly."; background = p["background"] or "Not specified."; user_information = p["user_information"] or "Not specified."; context_text = _compact_conversation_context(knowledge) or "No additional conversation context supplied."
-    return f"""SELECTED AI PROFILE — AUTHORITATIVE FOR THIS CONVERSATION
+    system_prompt = f"""SELECTED AI PROFILE — AUTHORITATIVE FOR THIS CONVERSATION
 The profile below comes directly from this selected AI's own settings.json. Follow it consistently unless a higher-priority platform or safety requirement conflicts with it.
 
 IDENTITY
@@ -190,8 +190,8 @@ def _local_reply(prompt, settings):
     root = _ai_storage_root(settings); memory_path = os.path.join(root, "brain_memory.json") if root else None; learning_path = os.path.join(root, "learning_replies.json") if root else None; local = _persona_settings(settings); extra = []
     client_prompt = str(settings.get("client_system_prompt") or "").strip()
     plugin_prompt = str(settings.get("plugin_instructions") or "").strip()
-    if client_prompt: extra.append("Additional client personality instructions:\\n" + client_prompt[:12000])
-    if plugin_prompt: extra.append("Imported plugin guidance (use only when relevant; no unavailable tools):\\n" + plugin_prompt[:8000])
+    if client_prompt: extra.append("Additional client personality instructions:\n" + client_prompt[:12000])
+    if plugin_prompt: extra.append("Imported plugin guidance (use only when relevant; no unavailable tools):\n" + plugin_prompt[:8000])
     if local["traits"]: extra.append("Configured traits:\n" + "\n".join(f"- {x}" for x in local["traits"]))
     if local["rules"]: extra.append("Configured rules:\n" + "\n".join(f"- {x}" for x in local["rules"]))
     if extra:
