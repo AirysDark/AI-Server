@@ -264,6 +264,23 @@ The authentication layer provides:
 
 One account can contain multiple separate AI profiles according to the application's account limits/configuration.
 
+## Native Pupii Android App (No App Login)
+
+The native Pupii Android client uses `POST /api/pupii/chat`. This is a dedicated no-login endpoint; it does not weaken authentication on the browser UI or the normal `/chat`, account, settings, or conversation APIs.
+
+Before enabling it, bind the endpoint to one existing AI profile in the **private PythonAnywhere WSGI configuration** (before importing `server.py`):
+
+```python
+os.environ["PUPII_APP_USER_ID"] = "U-REPLACE-WITH-ACCOUNT-ID"
+os.environ["PUPII_APP_AI_ID"] = "AI-REPLACE-WITH-PUPII-AI-ID"
+```
+
+Use the `user_id` and the matching Pupii `ai_id` returned by `GET /api/auth/me` while signed into the intended account. Do not put account passwords or provider API keys in the Android app or public repository. Reload the PythonAnywhere web app after changing the WSGI file.
+
+The endpoint only operates on that explicitly configured user/AI pair and stores its messages in that profile's normal conversation archive. It accepts JSON `message` and optional `conversation_id`, and returns `reply`, `conversation_id`, and optional `image`. If either ID is missing or the AI does not belong to the configured account, it returns a clear HTTP 503 rather than selecting another user's profile. Requests are limited to 20,000 message characters and 256 KiB of JSON body.
+
+**Security note:** because this endpoint does not require a login, anyone who can reach the public hostname can submit requests against the configured AI profile and may consume provider quota. Keep the endpoint for private use, monitor logs and provider usage, and add host-level rate limiting or an access gateway before sharing the hostname publicly.
+
 ## Web Interface
 
 Current primary pages include:
