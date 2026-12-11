@@ -87,6 +87,23 @@ def save_upload(data, name, directory):
     return filename
 
 
+def _strip_legacy_app_instruction_wrappers(value):
+    """Recover the actual user text from older Android clients that embedded prompts."""
+    text = str(value or "").strip()
+    prefixes = (
+        "Apply these imported plugin instructions where relevant.",
+        "IMPORTANT ASSISTANT PERSONA AND RESPONSE RULES (follow these throughout this conversation):",
+    )
+    for _ in range(4):
+        if not any(text.startswith(prefix) for prefix in prefixes):
+            break
+        split_at = text.rfind("\n\nUser message:\n")
+        if split_at < 0:
+            break
+        text = text[split_at + len("\n\nUser message:\n"):].strip()
+    return text
+
+
 def _chat_result(uid, ai_id, conversation_id, message, image_data=None, image_name=None, client_system_prompt="", plugin_instructions=""):
     conversation_id = clean_id(conversation_id)
     if not conversation_id or conversation_id == "current":
@@ -99,6 +116,22 @@ def _chat_result(uid, ai_id, conversation_id, message, image_data=None, image_na
     profile = load_archived_conversation(uid, ai_id, conversation_id)
     if profile is None:
         raise ValueError("Conversation not found")
+    # Remove legacy instruction wrappers from archived user messages so they
+    # cannot keep polluting visible history or the model's recent-context prompt.
+    changed_history = False
+    for entry in profile.get("conversation", []):
+        if not isinstance(entry, dict):
+            continue
+        previous_user = entry.get("user", entry.get("user_message", ""))
+        clean_user = _strip_legacy_app_instruction_wrappers(previous_user)
+        if clean_user != previous_user:
+            entry["user"] = clean_user
+            if "user_message" in entry:
+                entry["user_message"] = clean_user
+            changed_history = True
+    if changed_history:
+        profile["updated"] = time.time()
+        save_archived_conversation(uid, ai_id, conversation_id, profile)
     image_path = None
     if image_data and image_name:
         name = save_upload(image_data, image_name, upload_dir(uid, ai_id))
