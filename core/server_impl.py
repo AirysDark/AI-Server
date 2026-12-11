@@ -97,10 +97,15 @@ def _strip_legacy_app_instruction_wrappers(value):
     for _ in range(4):
         if not any(text.startswith(prefix) for prefix in prefixes):
             break
-        split_at = text.rfind("\n\nUser message:\n")
+        newline_marker = "\n\nUser message:\n"
+        literal_marker = "\\n\\nUser message:\\n"
+        newline_at = text.rfind(newline_marker)
+        literal_at = text.rfind(literal_marker)
+        split_at = max(newline_at, literal_at)
+        marker = newline_marker if newline_at >= literal_at else literal_marker
         if split_at < 0:
             break
-        text = text[split_at + len("\n\nUser message:\n"):].strip()
+        text = text[split_at + len(marker):].strip()
     return text
 
 
