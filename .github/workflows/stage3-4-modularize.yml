@@ -26,7 +26,7 @@ jobs:
           text = impl.read_text(encoding='utf-8')
 
           # Stage 3: make the already-created auth and AI manager modules authoritative.
-          if '# STAGES_3_4_INTEGRATED' not in text:
+          if '# STAGES_3_4_INTEGRATED' not in text and not ((root / 'core' / 'stage3_bridge.py').exists() and (root / 'core' / 'stage4_bridge.py').exists()):
               # Remove the old path/config/storage declarations.
               text = re.sub(
                   r'\nPORT = 47823\nPUBLIC_HOSTNAME = .*?\nPUBLIC_URL = .*?\nMDNS_HOSTNAME = .*?\n'
