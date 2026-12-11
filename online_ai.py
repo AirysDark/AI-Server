@@ -67,9 +67,16 @@ def _process_pending_feedback(settings):
     if not root: return
     os.makedirs(root, exist_ok=True)
     learning_path = os.path.join(root, "learning_replies.json")
-    process_feedback_queue(settings, learning_path)
+    # These request-scoped fields must never be written into persistent AI settings.
+    client_prompt = settings.pop("client_system_prompt", None)
+    plugin_prompt = settings.pop("plugin_instructions", None)
     try:
-        with open(os.path.join(root, "settings.json"), "w", encoding="utf-8") as f: json.dump(settings, f, indent=4, ensure_ascii=False)
+        process_feedback_queue(settings, learning_path)
+    finally:
+        if client_prompt is not None: settings["client_system_prompt"] = client_prompt
+        if plugin_prompt is not None: settings["plugin_instructions"] = plugin_prompt
+    try:
+        with open(os.path.join(root, "settings.json"), "w", encoding="utf-8") as f: json.dump({k: v for k, v in settings.items() if k not in ("client_system_prompt", "plugin_instructions")}, f, indent=4, ensure_ascii=False)
     except Exception as e: print("FEEDBACK SAVE ERROR:", e)
 
 
