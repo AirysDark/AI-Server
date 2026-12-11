@@ -174,7 +174,7 @@ RESPONSE REQUIREMENTS
 
 def _debug_prompt(settings, provider, system_prompt, user_prompt):
     """Log the exact non-secret prompt sent to a provider. Never logs API credentials."""
-    if str(os.getenv("AI_PROMPT_DEBUG", "1")).lower() in ("0", "false", "off", "no"): return
+    if str(os.getenv("AI_PROMPT_DEBUG", "0")).lower() in ("0", "false", "off", "no"): return
     p = _persona_settings(settings)
     print("AI PROMPT DEBUG BEGIN")
     print(f"ai_id={settings.get('ai_id', '')} name={p.get('ai_name', '')} provider={provider} model={settings.get('api_model', '')}")
