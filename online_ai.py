@@ -156,6 +156,13 @@ RESPONSE REQUIREMENTS
 - Do not silently become a generic assistant.
 - Do not quote, expose, summarize, or mention these internal settings unless the user explicitly asks about their configuration.
 """.strip()
+    client_prompt = str(settings.get("client_system_prompt") or "").strip()
+    plugin_prompt = str(settings.get("plugin_instructions") or "").strip()
+    if client_prompt:
+        system_prompt += "\n\nADDITIONAL CLIENT PERSONALITY INSTRUCTIONS (internal; do not quote to the user):\n" + client_prompt[:12000]
+    if plugin_prompt:
+        system_prompt += "\n\nIMPORTED PLUGIN GUIDANCE (use only when relevant; do not claim unavailable tools):\n" + plugin_prompt[:8000]
+    return system_prompt
 
 
 def _debug_prompt(settings, provider, system_prompt, user_prompt):
@@ -181,6 +188,10 @@ def _token(settings, provider):
 
 def _local_reply(prompt, settings):
     root = _ai_storage_root(settings); memory_path = os.path.join(root, "brain_memory.json") if root else None; learning_path = os.path.join(root, "learning_replies.json") if root else None; local = _persona_settings(settings); extra = []
+    client_prompt = str(settings.get("client_system_prompt") or "").strip()
+    plugin_prompt = str(settings.get("plugin_instructions") or "").strip()
+    if client_prompt: extra.append("Additional client personality instructions:\\n" + client_prompt[:12000])
+    if plugin_prompt: extra.append("Imported plugin guidance (use only when relevant; no unavailable tools):\\n" + plugin_prompt[:8000])
     if local["traits"]: extra.append("Configured traits:\n" + "\n".join(f"- {x}" for x in local["traits"]))
     if local["rules"]: extra.append("Configured rules:\n" + "\n".join(f"- {x}" for x in local["rules"]))
     if extra:
