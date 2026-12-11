@@ -54,10 +54,10 @@ def _token_for_image(settings):
 def _install_chat_result_wrapper():
     if getattr(server_impl,"_image_generation_chat_installed",False): return
     original_chat_result=server_impl._chat_result
-    def chat_result(uid,ai_id,conversation_id,message,image_data=None,image_name=None):
+    def chat_result(uid,ai_id,conversation_id,message,image_data=None,image_name=None,client_system_prompt="",plugin_instructions=""):
         cid,_=ensure_archived_conversation(uid,ai_id,conversation_id)
         _context.conversation_id=cid
-        result=original_chat_result(uid,ai_id,cid,message,image_data,image_name)
+        result=original_chat_result(uid,ai_id,cid,message,image_data,image_name,client_system_prompt,plugin_instructions)
         settings=load_settings(uid,ai_id)
         features=settings.get("features",{}) if isinstance(settings.get("features"),dict) else {}
         generation_enabled=features.get("image_generation",features.get("automatic_images",False)) is True

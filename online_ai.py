@@ -67,9 +67,16 @@ def _process_pending_feedback(settings):
     if not root: return
     os.makedirs(root, exist_ok=True)
     learning_path = os.path.join(root, "learning_replies.json")
-    process_feedback_queue(settings, learning_path)
+    # These request-scoped fields must never be written into persistent AI settings.
+    client_prompt = settings.pop("client_system_prompt", None)
+    plugin_prompt = settings.pop("plugin_instructions", None)
     try:
-        with open(os.path.join(root, "settings.json"), "w", encoding="utf-8") as f: json.dump(settings, f, indent=4, ensure_ascii=False)
+        process_feedback_queue(settings, learning_path)
+    finally:
+        if client_prompt is not None: settings["client_system_prompt"] = client_prompt
+        if plugin_prompt is not None: settings["plugin_instructions"] = plugin_prompt
+    try:
+        with open(os.path.join(root, "settings.json"), "w", encoding="utf-8") as f: json.dump({k: v for k, v in settings.items() if k not in ("client_system_prompt", "plugin_instructions")}, f, indent=4, ensure_ascii=False)
     except Exception as e: print("FEEDBACK SAVE ERROR:", e)
 
 
@@ -114,7 +121,7 @@ def _system_prompt(settings, knowledge):
     p = _persona_settings(settings)
     traits = "\n".join(f"- {x}" for x in p["traits"]) or "Not specified."; rules = "\n".join(f"- {x}" for x in p["rules"]) or "Not specified."
     description = p["description"] or "Use the identity and behavior configured for this AI."; personality = p["personality"] or "Natural, helpful, and conversational."; instructions = p["instructions"] or "Follow the configured personality and answer the user directly."; background = p["background"] or "Not specified."; user_information = p["user_information"] or "Not specified."; context_text = _compact_conversation_context(knowledge) or "No additional conversation context supplied."
-    return f"""SELECTED AI PROFILE — AUTHORITATIVE FOR THIS CONVERSATION
+    system_prompt = f"""SELECTED AI PROFILE — AUTHORITATIVE FOR THIS CONVERSATION
 The profile below comes directly from this selected AI's own settings.json. Follow it consistently unless a higher-priority platform or safety requirement conflicts with it.
 
 IDENTITY
@@ -156,11 +163,18 @@ RESPONSE REQUIREMENTS
 - Do not silently become a generic assistant.
 - Do not quote, expose, summarize, or mention these internal settings unless the user explicitly asks about their configuration.
 """.strip()
+    client_prompt = str(settings.get("client_system_prompt") or "").strip()
+    plugin_prompt = str(settings.get("plugin_instructions") or "").strip()
+    if client_prompt:
+        system_prompt += "\n\nADDITIONAL CLIENT PERSONALITY INSTRUCTIONS (internal; do not quote to the user):\n" + client_prompt[:12000]
+    if plugin_prompt:
+        system_prompt += "\n\nIMPORTED PLUGIN GUIDANCE (use only when relevant; do not claim unavailable tools):\n" + plugin_prompt[:8000]
+    return system_prompt
 
 
 def _debug_prompt(settings, provider, system_prompt, user_prompt):
     """Log the exact non-secret prompt sent to a provider. Never logs API credentials."""
-    if str(os.getenv("AI_PROMPT_DEBUG", "1")).lower() in ("0", "false", "off", "no"): return
+    if str(os.getenv("AI_PROMPT_DEBUG", "0")).lower() in ("0", "false", "off", "no"): return
     p = _persona_settings(settings)
     print("AI PROMPT DEBUG BEGIN")
     print(f"ai_id={settings.get('ai_id', '')} name={p.get('ai_name', '')} provider={provider} model={settings.get('api_model', '')}")
@@ -181,6 +195,10 @@ def _token(settings, provider):
 
 def _local_reply(prompt, settings):
     root = _ai_storage_root(settings); memory_path = os.path.join(root, "brain_memory.json") if root else None; learning_path = os.path.join(root, "learning_replies.json") if root else None; local = _persona_settings(settings); extra = []
+    client_prompt = str(settings.get("client_system_prompt") or "").strip()
+    plugin_prompt = str(settings.get("plugin_instructions") or "").strip()
+    if client_prompt: extra.append("Additional client personality instructions:\n" + client_prompt[:12000])
+    if plugin_prompt: extra.append("Imported plugin guidance (use only when relevant; no unavailable tools):\n" + plugin_prompt[:8000])
     if local["traits"]: extra.append("Configured traits:\n" + "\n".join(f"- {x}" for x in local["traits"]))
     if local["rules"]: extra.append("Configured rules:\n" + "\n".join(f"- {x}" for x in local["rules"]))
     if extra:

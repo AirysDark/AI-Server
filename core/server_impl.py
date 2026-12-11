@@ -87,15 +87,56 @@ def save_upload(data, name, directory):
     return filename
 
 
-def _chat_result(uid, ai_id, conversation_id, message, image_data=None, image_name=None):
+def _strip_legacy_app_instruction_wrappers(value):
+    """Recover the actual user text from older Android clients that embedded prompts."""
+    text = str(value or "").strip()
+    prefixes = (
+        "Apply these imported plugin instructions where relevant.",
+        "IMPORTANT ASSISTANT PERSONA AND RESPONSE RULES (follow these throughout this conversation):",
+    )
+    for _ in range(4):
+        if not any(text.startswith(prefix) for prefix in prefixes):
+            break
+        newline_marker = "\n\nUser message:\n"
+        literal_marker = "\\n\\nUser message:\\n"
+        newline_at = text.rfind(newline_marker)
+        literal_at = text.rfind(literal_marker)
+        split_at = max(newline_at, literal_at)
+        marker = newline_marker if newline_at >= literal_at else literal_marker
+        if split_at < 0:
+            break
+        text = text[split_at + len(marker):].strip()
+    return text
+
+
+def _chat_result(uid, ai_id, conversation_id, message, image_data=None, image_name=None, client_system_prompt="", plugin_instructions=""):
     conversation_id = clean_id(conversation_id)
     if not conversation_id or conversation_id == "current":
         raise ValueError("A valid conversation_id is required")
-    settings = load_settings(uid, ai_id)
+    settings = dict(load_settings(uid, ai_id))
+    # Keep app-specific guidance separate from user text and saved conversation history.
+    settings["client_system_prompt"] = str(client_system_prompt or "").strip()[:12000]
+    settings["plugin_instructions"] = str(plugin_instructions or "").strip()[:8000]
     enabled = features(settings)
     profile = load_archived_conversation(uid, ai_id, conversation_id)
     if profile is None:
         raise ValueError("Conversation not found")
+    # Remove legacy instruction wrappers from archived user messages so they
+    # cannot keep polluting visible history or the model's recent-context prompt.
+    changed_history = False
+    for entry in profile.get("conversation", []):
+        if not isinstance(entry, dict):
+            continue
+        previous_user = entry.get("user", entry.get("user_message", ""))
+        clean_user = _strip_legacy_app_instruction_wrappers(previous_user)
+        if clean_user != previous_user:
+            entry["user"] = clean_user
+            if "user_message" in entry:
+                entry["user_message"] = clean_user
+            changed_history = True
+    if changed_history:
+        profile["updated"] = time.time()
+        save_archived_conversation(uid, ai_id, conversation_id, profile)
     image_path = None
     if image_data and image_name:
         name = save_upload(image_data, image_name, upload_dir(uid, ai_id))
@@ -238,7 +279,11 @@ class AIHandler(SimpleHTTPRequestHandler):
                         "conversation": [], "memory": {}, "proactive_state": {},
                         "created": now, "updated": now
                     })
-                result = _chat_result(uid, ai_id, conversation_id, message)
+                result = _chat_result(
+                    uid, ai_id, conversation_id, message,
+                    client_system_prompt=data.get("system_prompt", ""),
+                    plugin_instructions=data.get("plugin_instructions", ""),
+                )
                 return self.send_json({"ok": True, **result}, uid, 200, ai_id)
             if path == "/chat":
                 uid, ai_id = active_ai(self)
