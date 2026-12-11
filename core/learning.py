@@ -4,6 +4,25 @@ from brain import record_feedback as _record_feedback
 from core.conversations import get_conversation, save_conversation
 
 
+
+def learn_conversation(conversation, memory=None):
+    """Compatibility API for callers that pass a full conversation archive."""
+    if isinstance(conversation, dict):
+        messages = conversation.get("conversation", [])
+    elif isinstance(conversation, list):
+        messages = conversation
+    else:
+        messages = []
+    result = None
+    for item in messages:
+        if not isinstance(item, dict):
+            continue
+        user = item.get("user", item.get("user_message", item.get("content", "")))
+        reply = item.get("ai", item.get("ai_reply", item.get("reply", item.get("assistant", ""))))
+        if user and reply:
+            result = _learn_from_conversation(str(user), str(reply), memory if isinstance(memory, str) else None)
+    return result
+
 def learn_message(user, reply, memory_path=None):
     return _learn_from_conversation(user, reply, memory_path)
 
