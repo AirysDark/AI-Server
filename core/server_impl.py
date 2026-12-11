@@ -229,9 +229,15 @@ class AIHandler(SimpleHTTPRequestHandler):
                     return self.send_json({"ok": False, "error": "Message cannot be empty."}, status=400)
                 if len(message) > 20000:
                     return self.send_json({"ok": False, "error": "Message is too long."}, status=413)
-                conversation_id, _profile = ensure_archived_conversation(
-                    uid, ai_id, data.get("conversation_id", "")
-                )
+                conversation_id = clean_id(data.get("conversation_id", ""))
+                if (not conversation_id or conversation_id == "current"
+                        or load_archived_conversation(uid, ai_id, conversation_id) is None):
+                    conversation_id = "C-" + uuid.uuid4().hex[:16]
+                    now = time.time()
+                    save_archived_conversation(uid, ai_id, conversation_id, {
+                        "conversation": [], "memory": {}, "proactive_state": {},
+                        "created": now, "updated": now
+                    })
                 result = _chat_result(uid, ai_id, conversation_id, message)
                 return self.send_json({"ok": True, **result}, uid, 200, ai_id)
             if path == "/chat":
